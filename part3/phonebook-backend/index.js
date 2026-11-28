@@ -1,107 +1,67 @@
+require('dotenv').config()
 const express = require('express')
 const morgan = require('morgan')
+const mongoose = require('mongoose')
+const Person = require('./models/person')
 
 const app = express()
 
-let persons = [
-  { id: '1', name: 'Arto Hellas', number: '040-123456' },
-  { id: '2', name: 'Ada Lovelace', number: '39-44-5323523' },
-  { id: '3', name: 'Dan Abramov', number: '12-43-234345' },
-  { id: '4', name: 'Mary Poppendieck', number: '39-23-6423122' },
-]
-
-const generateId = () => String(Math.floor(Math.random() * 1_000_000_000))
+mongoose.connect(process.env.MONGODB_URI)
+  .then(() => console.log('Connected to MongoDB'))
+  .catch(err => console.error('Error connecting to MongoDB:', err))
 
 app.use(express.json())
 
 morgan.token('body', (req) =>
   req.method === 'POST' ? JSON.stringify(req.body) : ' '
 )
-app.use(
-  morgan(
-    ':method :url :status :res[content-length] - :response-time ms :body'
-  )
-)
+app.use(morgan(':method :url :status :res[content-length] - :response-time ms :body'))
 
 app.get('/api/persons', (_req, res) => {
-  res.json(persons)
+  Person.find({}).then(persons => res.json(persons))
 })
 
 app.get('/info', (_req, res) => {
-  const receivedAt = new Date()
-  const count = persons.length
-  res.send(
-    `<p>Phonebook has info for ${count} people</p><p>${receivedAt}</p>`
-  )
+  Person.find({}).then(persons => {
+    res.send(`<p>Phonebook has info for ${persons.length} people</p><p>${new Date()}</p>`)
+  })
 })
 
 app.get('/api/persons/:id', (req, res) => {
-  const person = persons.find((p) => p.id === req.params.id)
-  if (!person) {
-    return res.status(404).end()
-  }
-  res.json(person)
+  Person.findById(req.params.id)
+    .then(person => {
+      if (person) res.json(person)
+      else res.status(404).json({ error: 'not found' })
+    })
+    .catch(() => res.status(400).json({ error: 'malformatted id' }))
 })
 
 app.delete('/api/persons/:id', (req, res) => {
-  const id = req.params.id
-  const before = persons.length
-  persons = persons.filter((p) => p.id !== id)
-  if (persons.length === before) {
-    return res.status(404).end()
-  }
-  res.status(204).end()
+  Person.findByIdAndDelete(req.params.id)
+    .then(() => res.status(204).end())
+    .catch(() => res.status(400).json({ error: 'malformatted id' }))
 })
 
 app.post('/api/persons', (req, res) => {
-  const body = req.body
-
-  if (!body.name || !body.number) {
+  const { name, number } = req.body
+  if (!name || !number) {
     return res.status(400).json({ error: 'name or number missing' })
   }
-
-  const nameTaken = persons.some((p) => p.name === body.name)
-  if (nameTaken) {
-    return res.status(400).json({ error: 'name must be unique' })
-  }
-
-  const person = {
-    id: generateId(),
-    name: body.name,
-    number: body.number,
-  }
-  persons = persons.concat(person)
-  res.json(person)
+  const person = new Person({ name, number })
+  person.save().then(saved => res.json(saved))
 })
 
 app.put('/api/persons/:id', (req, res) => {
-  const id = req.params.id
-  const body = req.body
-  const existing = persons.find((p) => p.id === id)
-  if (!existing) {
-    return res.status(404).json({ error: 'not found' })
-  }
-  if (!body.name || !body.number) {
-    return res.status(400).json({ error: 'name or number missing' })
-  }
-  const nameTaken = persons.some(
-    (p) => p.name === body.name && p.id !== id
-  )
-  if (nameTaken) {
-    return res.status(400).json({ error: 'name must be unique' })
-  }
-  const updated = { id, name: body.name, number: body.number }
-  persons = persons.map((p) => (p.id === id ? updated : p))
-  res.json(updated)
+  const { name, number } = req.body
+  Person.findByIdAndUpdate(req.params.id, { name, number }, { new: true })
+    .then(updated => res.json(updated))
+    .catch(() => res.status(400).json({ error: 'malformatted id' }))
 })
 
 const unknownEndpoint = (_req, res) => {
   res.status(404).send({ error: 'unknown endpoint' })
 }
-
 app.use(unknownEndpoint)
 
 const PORT = process.env.PORT || 3001
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`)
-})
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
