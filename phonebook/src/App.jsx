@@ -48,12 +48,16 @@ const App = () => {
           setNewName('')
           setNewNumber('')
         })
-        .catch(() => {
-          notify(
-            `Information of ${name} has already been removed from server`,
-            'error'
-          )
-          setPersons(persons.filter((p) => p.id !== existing.id))
+        .catch((error) => {
+          if (error.response?.status === 404) {
+            notify(
+              `Information of ${name} has already been removed from server`,
+              'error'
+            )
+            setPersons(persons.filter((p) => p.id !== existing.id))
+          } else {
+            notify(error.response?.data?.error ?? 'Could not update person on the server', 'error')
+          }
         })
       return
     }
@@ -66,8 +70,8 @@ const App = () => {
         setNewName('')
         setNewNumber('')
       })
-      .catch(() => {
-        notify('Could not save person on the server', 'error')
+      .catch((error) => {
+        notify(error.response?.data?.error ?? 'Could not save person on the server', 'error')
       })
   }
 
