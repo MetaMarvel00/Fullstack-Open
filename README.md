@@ -70,3 +70,8 @@ npm run dev
 ```
 
 [Live phonebook](https://fullstack-open-odrc.onrender.com)
+
+## Part 2 exercise map
+- 2.1-2.5 Course information: part1/courseinfo
+- 2.6-2.11 and 2.15-2.20 Phonebook: phonebook
+- 2.12-2.14 Data for countries: countries
