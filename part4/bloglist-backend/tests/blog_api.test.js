@@ -1,16 +1,22 @@
 const assert = require('node:assert')
 const { test, after, beforeEach, describe } = require('node:test')
+const bcrypt = require('bcrypt')
 const mongoose = require('mongoose')
 const supertest = require('supertest')
 const app = require('../app')
 const helper = require('./test_helper')
 const Blog = require('../models/blog')
+const User = require('../models/user')
 
 const api = supertest(app)
 
 beforeEach(async () => {
   await Blog.deleteMany({})
   await Blog.insertMany(helper.initialBlogs)
+
+  await User.deleteMany({})
+  const passwordHash = await bcrypt.hash('sekret', 10)
+  await new User({ username: 'root', passwordHash }).save()
 })
 
 describe('when there are initially some blogs saved', () => {
@@ -83,6 +89,25 @@ describe('addition of a new blog', () => {
 
     const blogsAtEnd = await helper.blogsInDb()
     assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
+  })
+
+  test('the creator is stored and shown with the blog', async () => {
+    const newBlog = {
+      title: 'With creator',
+      author: 'Me',
+      url: 'http://example.com/c',
+      likes: 1,
+    }
+
+    await api.post('/api/blogs').send(newBlog).expect(201)
+
+    const blogsResponse = await api.get('/api/blogs')
+    const created = blogsResponse.body.find((b) => b.title === 'With creator')
+    assert.strictEqual(created.user.username, 'root')
+
+    const usersResponse = await api.get('/api/users')
+    assert.strictEqual(usersResponse.body[0].blogs.length, 1)
+    assert.strictEqual(usersResponse.body[0].blogs[0].title, 'With creator')
   })
 })
 
