@@ -1,3 +1,4 @@
+const bcrypt = require('bcrypt')
 const Blog = require('../models/blog')
 const User = require('../models/user')
 
@@ -37,4 +38,19 @@ const usersInDb = async () => {
   return users.map((user) => user.toJSON())
 }
 
-module.exports = { initialBlogs, nonExistingId, blogsInDb, usersInDb }
+const createUserAndLogin = async (api, username, password = 'sekret') => {
+  const passwordHash = await bcrypt.hash(password, 10)
+  const user = await new User({ username, passwordHash }).save()
+
+  const response = await api.post('/api/login').send({ username, password })
+
+  return { user, token: response.body.token }
+}
+
+module.exports = {
+  initialBlogs,
+  nonExistingId,
+  blogsInDb,
+  usersInDb,
+  createUserAndLogin,
+}

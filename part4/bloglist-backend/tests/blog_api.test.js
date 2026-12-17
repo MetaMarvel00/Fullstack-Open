@@ -1,6 +1,5 @@
 const assert = require('node:assert')
 const { test, after, beforeEach, describe } = require('node:test')
-const bcrypt = require('bcrypt')
 const mongoose = require('mongoose')
 const supertest = require('supertest')
 const app = require('../app')
@@ -10,17 +9,19 @@ const User = require('../models/user')
 
 const api = supertest(app)
 
+let token
+
 beforeEach(async () => {
   await Blog.deleteMany({})
   await Blog.insertMany(helper.initialBlogs)
-
   await User.deleteMany({})
-  const passwordHash = await bcrypt.hash('sekret', 10)
-  await new User({ username: 'root', passwordHash }).save()
+
+  const login = await helper.createUserAndLogin(api, 'root')
+  token = login.token
 })
 
 describe('when there are initially some blogs saved', () => {
-  test('blogs are returned as json', async () => {
+  test('blogs are returned as json without a token', async () => {
     await api
       .get('/api/blogs')
       .expect(200)
@@ -41,7 +42,7 @@ describe('when there are initially some blogs saved', () => {
 })
 
 describe('addition of a new blog', () => {
-  test('succeeds with valid data', async () => {
+  test('succeeds with valid data and a token', async () => {
     const newBlog = {
       title: 'Canonical string reduction',
       author: 'Edsger W. Dijkstra',
@@ -51,6 +52,7 @@ describe('addition of a new blog', () => {
 
     await api
       .post('/api/blogs')
+      .set('Authorization', `Bearer ${token}`)
       .send(newBlog)
       .expect(201)
       .expect('Content-Type', /application\/json/)
@@ -69,14 +71,23 @@ describe('addition of a new blog', () => {
       url: 'http://example.com/nolikes',
     }
 
-    const response = await api.post('/api/blogs').send(newBlog).expect(201)
+    const response = await api
+      .post('/api/blogs')
+      .set('Authorization', `Bearer ${token}`)
+      .send(newBlog)
+      .expect(201)
+
     assert.strictEqual(response.body.likes, 0)
   })
 
   test('fails with status 400 if title is missing', async () => {
     const newBlog = { author: 'Me', url: 'http://example.com/a', likes: 1 }
 
-    await api.post('/api/blogs').send(newBlog).expect(400)
+    await api
+      .post('/api/blogs')
+      .set('Authorization', `Bearer ${token}`)
+      .send(newBlog)
+      .expect(400)
 
     const blogsAtEnd = await helper.blogsInDb()
     assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
@@ -85,29 +96,70 @@ describe('addition of a new blog', () => {
   test('fails with status 400 if url is missing', async () => {
     const newBlog = { title: 'No url', author: 'Me', likes: 1 }
 
-    await api.post('/api/blogs').send(newBlog).expect(400)
+    await api
+      .post('/api/blogs')
+      .set('Authorization', `Bearer ${token}`)
+      .send(newBlog)
+      .expect(400)
 
     const blogsAtEnd = await helper.blogsInDb()
     assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
   })
 
-  test('the creator is stored and shown with the blog', async () => {
+  test('fails with status 401 if the token is missing', async () => {
     const newBlog = {
-      title: 'With creator',
+      title: 'No token',
       author: 'Me',
-      url: 'http://example.com/c',
-      likes: 1,
+      url: 'http://example.com/notoken',
     }
 
-    await api.post('/api/blogs').send(newBlog).expect(201)
+    await api.post('/api/blogs').send(newBlog).expect(401)
+
+    const blogsAtEnd = await helper.blogsInDb()
+    assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
+  })
+
+  test('fails with status 401 if the token is invalid', async () => {
+    const newBlog = {
+      title: 'Bad token',
+      author: 'Me',
+      url: 'http://example.com/badtoken',
+    }
+
+    await api
+      .post('/api/blogs')
+      .set('Authorization', 'Bearer not.a.token')
+      .send(newBlog)
+      .expect(401)
+
+    const blogsAtEnd = await helper.blogsInDb()
+    assert.strictEqual(blogsAtEnd.length, helper.initialBlogs.length)
+  })
+
+  test('the creator is the user identified by the token', async () => {
+    const other = await helper.createUserAndLogin(api, 'other')
+
+    const newBlog = {
+      title: 'By other',
+      author: 'Other',
+      url: 'http://example.com/other',
+    }
+
+    await api
+      .post('/api/blogs')
+      .set('Authorization', `Bearer ${other.token}`)
+      .send(newBlog)
+      .expect(201)
 
     const blogsResponse = await api.get('/api/blogs')
-    const created = blogsResponse.body.find((b) => b.title === 'With creator')
-    assert.strictEqual(created.user.username, 'root')
+    const created = blogsResponse.body.find((b) => b.title === 'By other')
+    assert.strictEqual(created.user.username, 'other')
 
     const usersResponse = await api.get('/api/users')
-    assert.strictEqual(usersResponse.body[0].blogs.length, 1)
-    assert.strictEqual(usersResponse.body[0].blogs[0].title, 'With creator')
+    const otherUser = usersResponse.body.find((u) => u.username === 'other')
+    const rootUser = usersResponse.body.find((u) => u.username === 'root')
+    assert.strictEqual(otherUser.blogs.length, 1)
+    assert.strictEqual(rootUser.blogs.length, 0)
   })
 })
 
