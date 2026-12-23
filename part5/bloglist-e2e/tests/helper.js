@@ -1,31 +1,21 @@
-const { expect } = require('@playwright/test')
-
 const loginWith = async (page, username, password) => {
+  await page.getByRole('link', { name: 'login' }).click()
   await page.getByLabel('username').fill(username)
   await page.getByLabel('password').fill(password)
   await page.getByRole('button', { name: 'login' }).click()
 }
 
 const createBlog = async (page, title, author, url) => {
-  await page.getByRole('button', { name: 'create new blog' }).click()
+  await page.getByRole('link', { name: 'new blog' }).click()
   await page.getByLabel('title').fill(title)
   await page.getByLabel('author').fill(author)
   await page.getByLabel('url').fill(url)
   await page.getByRole('button', { name: 'create', exact: true }).click()
-  await page
-    .locator('.blog')
-    .filter({ hasText: `${title} ${author}` })
-    .waitFor()
+  await page.getByRole('link', { name: `${title} ${author}` }).waitFor()
 }
 
-const likeBlog = async (page, text, times) => {
-  const blog = page.locator('.blog').filter({ hasText: text })
-  await blog.getByRole('button', { name: 'view' }).click()
-
-  for (let i = 1; i <= times; i++) {
-    await blog.getByRole('button', { name: 'like', exact: true }).click()
-    await expect(blog.getByText(`likes ${i}`)).toBeVisible()
-  }
+const openBlog = async (page, title, author) => {
+  await page.getByRole('link', { name: `${title} ${author}` }).click()
 }
 
-module.exports = { loginWith, createBlog, likeBlog }
+module.exports = { loginWith, createBlog, openBlog }
