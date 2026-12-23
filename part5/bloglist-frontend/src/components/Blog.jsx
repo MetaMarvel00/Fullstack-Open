@@ -14,7 +14,7 @@ const Blog = ({ blog, user, handleLike, handleRemove }) => {
   const isOwner = blog.user && blog.user.username === user.username
 
   return (
-    <div style={blogStyle}>
+    <div style={blogStyle} className="blog">
       <div>
         {blog.title} {blog.author}{' '}
         <button onClick={() => setDetailsVisible(!detailsVisible)}>
